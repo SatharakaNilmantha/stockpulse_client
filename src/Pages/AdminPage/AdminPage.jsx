@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Icon from '../../Components/IconComponent/Icon';
+import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import Modal from '../../Components/ModalComponent/Modal';
 import { useAuth } from '../../Context/AuthContext';
@@ -162,10 +163,17 @@ export default function AdminPage() {
     <div className={`app ${sidebarOpen ? 'side-open' : ''}`}>
       {/* SIDEBAR */}
       <aside className="side">
-        <Link to="/" className="logo">
-          <span className="logo-mark"><Icon name="pulse" /></span>
-          StockPulse
-        </Link>
+        <div className="side-head-row">
+          <BrandLogo to="/" variant="dark" />
+          <button
+            type="button"
+            className="iconbtn side-close"
+            aria-label="Close sidebar"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
         <span className="badge warn" style={{ alignSelf: 'flex-start', margin: '0 12px 6px' }}>
           Admin
         </span>
@@ -252,7 +260,7 @@ export default function AdminPage() {
       {/* OVERLAY FOR MOBILE SIDEBAR */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+          className="side-backdrop"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -261,8 +269,10 @@ export default function AdminPage() {
       <div className="main">
         <header className="topbar">
           <button
-            className="iconbtn menu lg:hidden"
+            type="button"
+            className="iconbtn menu"
             aria-label="Menu"
+            aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen(prev => !prev)}
           >
             <Icon name="menu" />

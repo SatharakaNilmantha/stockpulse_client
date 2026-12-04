@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import HeaderComponent from '../../Components/HeaderComponent/HeaderComponent';
 import FooterComponent from '../../Components/FooterComponent/FooterComponent';
 import Icon from '../../Components/IconComponent/Icon';
+import AnimatedCounter from '../../Components/AnimatedCounterComponent/AnimatedCounter';
 import { useScrollReveal } from '../../utils/useScrollReveal';
 import './HomePage.css';
 
@@ -37,6 +38,17 @@ export default function HomePage() {
   const [activeReviewIdx, setActiveReviewIdx] = useState(0);
   const [slideState, setSlideState] = useState('idle'); // 'idle' | 'sliding-next' | 'sliding-prev'
   const [isPaused, setIsPaused] = useState(false);
+
+  const marqueeItems = [
+    { icon: 'pulse', label: 'Real-time stock', color: '#10B981' },
+    { icon: 'truck', label: 'Order tracking', color: '#3B82F6' },
+    { icon: 'bell', label: 'Low-stock alerts', color: '#F59E0B' },
+    { icon: 'shield', label: 'Role-based access', color: '#6366F1' },
+    { icon: 'layers', label: 'Audit trail', color: '#06B6D4' },
+    { icon: 'mail', label: 'Email notifications', color: '#EC4899' },
+    { icon: 'lock', label: 'Secure sign-in', color: '#8B5CF6' },
+    { icon: 'swap', label: 'Reserve & release', color: '#F97316' },
+  ];
 
   const previewScreens = {
     manager: {
@@ -199,15 +211,15 @@ export default function HomePage() {
               {/* Stats: completely visible above fold */}
               <div className="stats hero-enter-bottom" style={{ '--hd': '4' }}>
                 <div>
-                  <b>99.9%</b>
+                  <AnimatedCounter as="b" end={99.9} decimals={1} suffix="%" duration={1400} />
                   <span>Stock accuracy</span>
                 </div>
                 <div>
-                  <b>&lt; 2s</b>
+                  <AnimatedCounter as="b" end={2} prefix="< " suffix="s" duration={1000} />
                   <span>Order reservation</span>
                 </div>
                 <div>
-                  <b>3</b>
+                  <AnimatedCounter as="b" end={3} duration={900} />
                   <span>Tailored portals</span>
                 </div>
               </div>
@@ -298,26 +310,18 @@ export default function HomePage() {
         {/* MARQUEE TRACK (Infinite continuous loop right to left) */}
         <div className="marquee" aria-hidden="true">
           <div className="marquee-content">
-            <div className="marquee-track">
-              <span><Icon name="pulse" />Real-time stock</span>
-              <span><Icon name="pulse" />Order tracking</span>
-              <span><Icon name="pulse" />Low-stock alerts</span>
-              <span><Icon name="pulse" />Role-based access</span>
-              <span><Icon name="pulse" />Audit trail</span>
-              <span><Icon name="pulse" />Email notifications</span>
-              <span><Icon name="pulse" />Secure sign-in</span>
-              <span><Icon name="pulse" />Reserve &amp; release</span>
-            </div>
-            <div className="marquee-track" aria-hidden="true">
-              <span><Icon name="pulse" />Real-time stock</span>
-              <span><Icon name="pulse" />Order tracking</span>
-              <span><Icon name="pulse" />Low-stock alerts</span>
-              <span><Icon name="pulse" />Role-based access</span>
-              <span><Icon name="pulse" />Audit trail</span>
-              <span><Icon name="pulse" />Email notifications</span>
-              <span><Icon name="pulse" />Secure sign-in</span>
-              <span><Icon name="pulse" />Reserve &amp; release</span>
-            </div>
+            {[0, 1].map((dup) => (
+              <div key={dup} className="marquee-track" aria-hidden={dup === 1 || undefined}>
+                {marqueeItems.map((item) => (
+                  <span key={`${dup}-${item.label}`} className="marquee-item">
+                    <span className="marquee-ico" style={{ '--mc': item.color }}>
+                      <Icon name={item.icon} />
+                    </span>
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            ))}
           </div>
         </div>
 
@@ -355,16 +359,18 @@ export default function HomePage() {
               </div>
 
               {/* Right Column: Mission Story & Feature Highlights */}
-              <div data-reveal="right">
-                <h3 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text)', marginBottom: '14px', letterSpacing: '-0.01em' }}>
-                  A unified platform replacing fragmented spreadsheets and guesswork.
-                </h3>
-                <p style={{ color: 'var(--muted)', fontSize: '1rem', lineHeight: '1.65', marginBottom: '24px' }}>
-                  StockPulse bridges the gap between commercial trade buyers and operational warehouse floors. When a buyer submits a purchase order, items are instantly reserved, bin locations are locked, and automated threshold alerts trigger before safety stock is breached.
-                </p>
+              <div>
+                <div data-reveal="right" style={{ '--d': 0 }}>
+                  <h3 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text)', marginBottom: '14px', letterSpacing: '-0.01em' }}>
+                    A unified platform replacing fragmented spreadsheets and guesswork.
+                  </h3>
+                  <p style={{ color: 'var(--muted)', fontSize: '1rem', lineHeight: '1.65', marginBottom: '24px' }}>
+                    StockPulse bridges the gap between commercial trade buyers and operational warehouse floors. When a buyer submits a purchase order, items are instantly reserved, bin locations are locked, and automated threshold alerts trigger before safety stock is breached.
+                  </p>
+                </div>
 
                 <div className="about-feature-list">
-                  <div className="about-feature-item">
+                  <div className="about-feature-item" data-reveal="right" style={{ '--d': 1 }}>
                     <div className="about-feature-icon">
                       <Icon name="layers" />
                     </div>
@@ -374,7 +380,7 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="about-feature-item">
+                  <div className="about-feature-item" data-reveal="right" style={{ '--d': 2 }}>
                     <div className="about-feature-icon">
                       <Icon name="zap" />
                     </div>
@@ -384,7 +390,7 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="about-feature-item">
+                  <div className="about-feature-item" data-reveal="right" style={{ '--d': 3 }}>
                     <div className="about-feature-icon">
                       <Icon name="check" />
                     </div>
@@ -395,7 +401,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '14px', marginTop: '28px' }}>
+                <div data-reveal style={{ display: 'flex', gap: '14px', marginTop: '28px', '--d': 4 }}>
                   <Link to="/about" className="btn primary sm">
                     Company profile <Icon name="arrow" />
                   </Link>
@@ -408,10 +414,22 @@ export default function HomePage() {
 
             {/* Operational Stats Band */}
             <div className="band" data-reveal="zoom" style={{ marginTop: '56px' }}>
-              <div><b>48,920+</b><span>SKU Units Tracked</span></div>
-              <div><b>99.9%</b><span>Inventory Accuracy</span></div>
-              <div><b>3,904+</b><span>Fulfilled Purchase Orders</span></div>
-              <div><b>1,248+</b><span>Verified Trade Accounts</span></div>
+              <div>
+                <AnimatedCounter as="b" end={48920} suffix="+" duration={1800} />
+                <span>SKU Units Tracked</span>
+              </div>
+              <div>
+                <AnimatedCounter as="b" end={99.9} decimals={1} suffix="%" duration={1600} />
+                <span>Inventory Accuracy</span>
+              </div>
+              <div>
+                <AnimatedCounter as="b" end={3904} suffix="+" duration={1700} />
+                <span>Fulfilled Purchase Orders</span>
+              </div>
+              <div>
+                <AnimatedCounter as="b" end={1248} suffix="+" duration={1500} />
+                <span>Verified Trade Accounts</span>
+              </div>
             </div>
           </div>
         </section>
@@ -481,11 +499,10 @@ export default function HomePage() {
                 ─────────────────────────────────────────── */}
             <div
               className="reviews-section-wrapper"
-              data-reveal="zoom"
               onMouseEnter={() => setIsPaused(true)}
               onMouseLeave={() => setIsPaused(false)}
             >
-              <div className="sec-head" style={{ marginBottom: '32px' }}>
+              <div className="sec-head" data-reveal style={{ marginBottom: '32px' }}>
                 <span className="eyebrow">Client reviews &amp; testimonials</span>
                 <h2>Trusted by operations directors &amp; wholesalers</h2>
                 <p>
@@ -494,7 +511,7 @@ export default function HomePage() {
               </div>
 
               {/* Viewport & Auto-Looping Track */}
-              <div className="reviews-carousel-viewport">
+              <div className="reviews-carousel-viewport" data-reveal="zoom" style={{ '--d': 1 }}>
                 <div className={`reviews-carousel-track ${slideState}`}>
                   {displayedReviews.map((item, index) => (
                     <div key={index} className="review-card">
@@ -521,7 +538,7 @@ export default function HomePage() {
               </div>
 
               {/* Controls: Indicators + Prev/Next buttons */}
-              <div className="reviews-controls">
+              <div className="reviews-controls" data-reveal style={{ '--d': 2 }}>
                 <div className="reviews-dots">
                   {testimonials.map((_, i) => (
                     <button
@@ -609,7 +626,7 @@ export default function HomePage() {
               <p>The details that keep a warehouse honest.</p>
             </div>
             <div className="bento">
-              <div className="card hover b-a" data-reveal style={{ '--d': 0 }}>
+              <div className="card hover b-a" data-reveal="left" style={{ '--d': 0 }}>
                 <div>
                   <div className="ico-tile"><Icon name="zap" /></div>
                   <h3>Instant reservation</h3>
@@ -626,7 +643,7 @@ export default function HomePage() {
                   <i style={{ height: '85%' }}></i>
                 </div>
               </div>
-              <div className="card hover b-b" data-reveal style={{ '--d': 1 }}>
+              <div className="card hover b-b" data-reveal="right" style={{ '--d': 1 }}>
                 <div>
                   <div className="ico-tile"><Icon name="bell" /></div>
                   <h3>Smart alerts</h3>
@@ -669,8 +686,8 @@ export default function HomePage() {
         <section className="alt" style={{ padding: '96px 0' }}>
           <div className="container">
             <div className="grid g2" style={{ alignItems: 'center', gap: '64px' }}>
-              <div data-reveal="left">
-                <div className="sec-head" style={{ marginBottom: '32px' }}>
+              <div>
+                <div className="sec-head" data-reveal style={{ marginBottom: '32px' }}>
                   <span className="eyebrow">How it works</span>
                   <h2 style={{ fontSize: 'clamp(1.95rem,3.8vw,2.8rem)', margin: '14px 0 14px' }}>
                     From shelf to doorstep in four steps
@@ -678,19 +695,19 @@ export default function HomePage() {
                   <p>The streamlined lifecycle from inventory entry to final customer delivery.</p>
                 </div>
                 <div className="steps">
-                  <div className="step" data-reveal style={{ '--d': 0 }}>
+                  <div className="step" data-reveal="left" style={{ '--d': 0 }}>
                     <h3>Managers add stock</h3>
                     <p>Create products, set prices and low-stock thresholds, upload images.</p>
                   </div>
-                  <div className="step" data-reveal style={{ '--d': 1 }}>
+                  <div className="step" data-reveal="left" style={{ '--d': 1 }}>
                     <h3>Buyers place orders</h3>
                     <p>Live availability, simple cart and one-page checkout.</p>
                   </div>
-                  <div className="step" data-reveal style={{ '--d': 2 }}>
+                  <div className="step" data-reveal="left" style={{ '--d': 2 }}>
                     <h3>Stock is reserved &amp; confirmed</h3>
                     <p>Inventory updates automatically; managers confirm and ship.</p>
                   </div>
-                  <div className="step" data-reveal style={{ '--d': 3 }}>
+                  <div className="step" data-reveal="left" style={{ '--d': 3 }}>
                     <h3>Everyone is notified</h3>
                     <p>Buyers and managers get emails at each important step.</p>
                   </div>
@@ -755,8 +772,8 @@ export default function HomePage() {
 
             <div className="contact-grid">
               {/* Left Column: Direct Info Cards & Map */}
-              <div className="contact-info-panel" data-reveal="left">
-                <div className="contact-tile">
+              <div className="contact-info-panel">
+                <div className="contact-tile" data-reveal="left" style={{ '--d': 0 }}>
                   <div className="contact-icon">
                     <Icon name="pin" />
                   </div>
@@ -766,7 +783,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="contact-tile">
+                <div className="contact-tile" data-reveal="left" style={{ '--d': 1 }}>
                   <div className="contact-icon">
                     <Icon name="phone" />
                   </div>
@@ -777,7 +794,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="contact-tile">
+                <div className="contact-tile" data-reveal="left" style={{ '--d': 2 }}>
                   <div className="contact-icon">
                     <Icon name="mail" />
                   </div>
@@ -788,7 +805,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="contact-tile">
+                <div className="contact-tile" data-reveal="left" style={{ '--d': 3 }}>
                   <div className="contact-icon">
                     <Icon name="clock" />
                   </div>
@@ -799,7 +816,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Embedded Map */}
-                <div className="contact-map-wrapper">
+                <div className="contact-map-wrapper" data-reveal="zoom" style={{ '--d': 4 }}>
                   <iframe
                     title="StockPulse Colombo Location"
                     src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3960.7884102941557!2d79.85194451477283!3d6.927078994995007!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ae25923b7e7161b%3A0xb35a8df397b9ec59!2sColombo!5e0!3m2!1sen!2slk!4v1680000000000!5m2!1sen!2slk"
@@ -814,7 +831,7 @@ export default function HomePage() {
               </div>
 
               {/* Right Column: Contact & Demo Request Form */}
-              <div className="contact-form-panel" data-reveal="right">
+              <div className="contact-form-panel" data-reveal="right" style={{ '--d': 1 }}>
                 <h3>Send Us an Operations Inquiry</h3>
                 <p>Fill out the form below and an industrial solutions engineer will respond promptly.</p>
 

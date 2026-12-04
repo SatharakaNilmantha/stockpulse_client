@@ -49,8 +49,12 @@ export default function ContactPage() {
 
         <section>
           <div className="container">
+            <div className="sec-head" data-reveal>
+              <span className="eyebrow">Direct channels</span>
+              <h2>Reach our warehouse &amp; operations desk</h2>
+            </div>
             <div className="grid" style={{ gridTemplateColumns: '1.2fr .8fr', gap: '28px', alignItems: 'start' }}>
-              <form className="panel" onSubmit={handleSubmit}>
+              <form className="panel" data-reveal="left" onSubmit={handleSubmit}>
                 <h3 style={{ fontSize: '1.25rem' }}>Send an enquiry</h3>
                 <p className="muted" style={{ margin: '6px 0 22px', fontSize: '.92rem' }}>
                   Fields marked * are required.
@@ -141,14 +145,14 @@ export default function ContactPage() {
               </form>
 
               <div className="facility">
-                <div>
+                <div data-reveal="right" style={{ '--d': 0 }}>
                   <div className="ico-tile"><Icon name="pin" /></div>
                   <div>
                     <b>Head office</b>
                     <small>Level 7, 120 Union Place, Colombo 02, Sri Lanka</small>
                   </div>
                 </div>
-                <div>
+                <div data-reveal="right" style={{ '--d': 1 }}>
                   <div className="ico-tile"><Icon name="phone" /></div>
                   <div>
                     <b>Sales &amp; support</b>
@@ -158,7 +162,7 @@ export default function ContactPage() {
                     </small>
                   </div>
                 </div>
-                <div>
+                <div data-reveal="right" style={{ '--d': 2 }}>
                   <div className="ico-tile"><Icon name="mail" /></div>
                   <div>
                     <b>E-mail</b>
@@ -168,7 +172,7 @@ export default function ContactPage() {
                     </small>
                   </div>
                 </div>
-                <div>
+                <div data-reveal="right" style={{ '--d': 3 }}>
                   <div className="ico-tile"><Icon name="clock" /></div>
                   <div>
                     <b>Business hours</b>
@@ -181,11 +185,11 @@ export default function ContactPage() {
               </div>
             </div>
 
-            <div className="sec-head" style={{ margin: '56px 0 22px' }}>
+            <div className="sec-head" data-reveal style={{ margin: '56px 0 22px' }}>
               <span className="eyebrow">Support priorities</span>
               <h2 style={{ fontSize: '1.7rem' }}>How we respond</h2>
             </div>
-            <div className="tbl-scroll">
+            <div className="tbl-scroll" data-reveal="zoom">
               <table className="spec">
                 <thead>
                   <tr>

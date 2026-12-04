@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../IconComponent/Icon';
+import BrandLogo from '../BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../ThemeToggleComponent/ThemeToggle';
 import { useTheme } from '../../Context/ThemeContext';
 import './HeaderComponent.css';
@@ -17,10 +18,37 @@ export default function HeaderComponent() {
   const { logo } = useTheme();
   const navLinksRef = useRef(null);
 
-  // Close mobile menu on route change
+  // Toggle body class so only public pages with HeaderComponent reserve top offset
+  useEffect(() => {
+    document.body.classList.add('has-site-header');
+    return () => {
+      document.body.classList.remove('has-site-header');
+    };
+  }, []);
+
+  // Close mobile menu on route change, Escape key, or resize to desktop
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth > 860) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   // Handle scroll progress and header compactness
   useEffect(() => {
@@ -162,7 +190,7 @@ export default function HeaderComponent() {
                   <Icon name="clock" />
                   Mon–Sat 07:30–18:30 · Support desk 24/7
                 </span>
-                <span style={{ margin: 0 }}>
+                <span className="iso-badge" style={{ margin: 0 }}>
                   <Icon name="shield" />
                   ISO 9001 aligned processes
                 </span>
@@ -174,14 +202,9 @@ export default function HeaderComponent() {
         {/* Main Nav */}
         <header className={`nav ${scrolled ? 'scrolled' : ''} ${mobileMenuOpen ? 'open' : ''}`}>
           <div className="container">
-            <Link to="/" onClick={(e) => handleNavClick(e, 'home')} className="logo">
-              <span className="logo-mark">
-                <Icon name="pulse" />
-              </span>
-              StockPulse
-            </Link>
+            <BrandLogo to="/" onClick={(e) => handleNavClick(e, 'home')} />
 
-            <nav className="nav-links" ref={navLinksRef} aria-label="Main" style={{ position: 'relative' }}>
+            <nav className="nav-links" ref={navLinksRef} aria-label="Main">
               <a
                 href="#home"
                 data-nav="home"
@@ -242,8 +265,10 @@ export default function HeaderComponent() {
                 Get started
               </Link>
               <button
+                type="button"
                 className="iconbtn burger"
                 aria-label="Menu"
+                aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen(prev => !prev)}
               >
                 <Icon name={mobileMenuOpen ? 'x' : 'menu'} />
@@ -254,48 +279,47 @@ export default function HeaderComponent() {
           {/* Mobile dropdown menu */}
           {mobileMenuOpen && (
             <div className="mobile-nav-panel">
-              <div className="container flex flex-col py-4 gap-2">
+              <div className="mobile-nav-inner">
                 <a
                   href="#home"
                   onClick={(e) => handleNavClick(e, 'home')}
-                  className={`block py-2 text-base font-semibold ${activeSection === 'home' ? 'text-[var(--primary)]' : 'text-[var(--muted)]'}`}
+                  className={`mobile-nav-link ${activeSection === 'home' ? 'active' : ''}`}
                 >
                   Home
                 </a>
                 <a
                   href="#about"
                   onClick={(e) => handleNavClick(e, 'about')}
-                  className={`block py-2 text-base font-semibold ${activeSection === 'about' ? 'text-[var(--primary)]' : 'text-[var(--muted)]'}`}
+                  className={`mobile-nav-link ${activeSection === 'about' ? 'active' : ''}`}
                 >
                   About Us
                 </a>
                 <a
                   href="#services"
                   onClick={(e) => handleNavClick(e, 'services')}
-                  className={`block py-2 text-base font-semibold ${activeSection === 'services' ? 'text-[var(--primary)]' : 'text-[var(--muted)]'}`}
+                  className={`mobile-nav-link ${activeSection === 'services' ? 'active' : ''}`}
                 >
                   Services
                 </a>
                 <a
                   href="#contact"
                   onClick={(e) => handleNavClick(e, 'contact')}
-                  className={`block py-2 text-base font-semibold ${activeSection === 'contact' ? 'text-[var(--primary)]' : 'text-[var(--muted)]'}`}
+                  className={`mobile-nav-link ${activeSection === 'contact' ? 'active' : ''}`}
                 >
                   Contact Us
                 </a>
                 <NavLink
                   to="/styleguide"
-                  className={({ isActive }) =>
-                    `block py-2 text-base font-semibold ${isActive ? 'text-[var(--primary)]' : 'text-[var(--muted)]'}`
-                  }
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}
                 >
                   Style guide
                 </NavLink>
                 <div className="flex gap-2 pt-3 border-t border-[var(--border)] mt-2">
-                  <Link to="/login" className="btn ghost sm flex-1">
+                  <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="btn ghost sm flex-1">
                     Log in
                   </Link>
-                  <Link to="/login#register" className="btn primary sm flex-1">
+                  <Link to="/login#register" onClick={() => setMobileMenuOpen(false)} className="btn primary sm flex-1">
                     Get started
                   </Link>
                 </div>

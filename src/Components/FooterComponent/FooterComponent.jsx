@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../IconComponent/Icon';
+import BrandLogo from '../BrandLogoComponent/BrandLogo';
 import './FooterComponent.css';
 
 export default function FooterComponent() {
@@ -9,12 +10,7 @@ export default function FooterComponent() {
       <div className="container">
         <div className="foot">
           <div>
-            <Link to="/" className="logo">
-              <span className="logo-mark">
-                <Icon name="pulse" />
-              </span>
-              StockPulse
-            </Link>
+            <BrandLogo to="/" />
             <p className="muted" style={{ marginTop: '14px', maxWidth: '300px', fontSize: '.93rem' }}>
               Real-time inventory and order management for teams that sell, ship and restock every day.
             </p>

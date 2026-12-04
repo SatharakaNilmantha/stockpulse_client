@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../../Components/IconComponent/Icon';
+import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import { showToast } from '../../Components/PopupMessageComponent/PopupMessage';
 
@@ -96,10 +97,7 @@ export default function OtpVerifyPage() {
         <i className="ax-shape ax-s4"></i>
 
         <aside className="ax-art">
-          <Link to="/" className="logo">
-            <span className="logo-mark"><Icon name="pulse" /></span>
-            StockPulse
-          </Link>
+          <BrandLogo to="/" variant="dark" />
           <h2>Verify</h2>
           <h3>Check your messages</h3>
           <p>

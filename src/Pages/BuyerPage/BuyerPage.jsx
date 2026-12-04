@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Icon from '../../Components/IconComponent/Icon';
+import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import Modal from '../../Components/ModalComponent/Modal';
 import { useAuth } from '../../Context/AuthContext';
@@ -153,10 +154,7 @@ export default function BuyerPage() {
       {/* SHOP NAVIGATION */}
       <header className="shop-nav">
         <div className="container">
-          <Link to="/" className="logo">
-            <span className="logo-mark"><Icon name="pulse" /></span>
-            StockPulse
-          </Link>
+          <BrandLogo to="/" />
 
           <nav className="shop-tabs" aria-label="Shop">
             <button
