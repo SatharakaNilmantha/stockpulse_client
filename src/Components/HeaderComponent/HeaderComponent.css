@@ -43,9 +43,11 @@ html[data-theme="dark"] .site-header-wrapper.scrolled .nav {
   pointer-events: none !important;
 }
 
-/* Sliding active underline indicator — glides smoothly across active sections */
-.nav-links {
-  position: relative !important;
+/* Desktop navigation underline indicator */
+@media (min-width: 861px) {
+  .nav-links {
+    position: relative;
+  }
 }
 
 /* Suppress static pseudo-element lines so only the active sliding indicator moves */
@@ -66,22 +68,98 @@ html[data-theme="dark"] .site-header-wrapper.scrolled .nav {
               opacity 0.25s ease;
 }
 
-.nav.scrolled .nav-sliding-underline {
-  bottom: 0;
+/* Mobile responsiveness: ensure desktop .nav-links NEVER overlaps .mobile-nav-panel */
+@media (max-width: 860px) {
+  .nav-links,
+  .nav.open .nav-links {
+    display: none !important;
+  }
+
+  .nav .container {
+    gap: 10px;
+  }
+
+  .nav-cta {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .burger {
+    display: grid !important;
+    flex-shrink: 0;
+  }
 }
 
-/* Mobile nav panel slides down with smooth entrance */
+@media (max-width: 520px) {
+  .topstrip .iso-badge {
+    display: none;
+  }
+
+  .nav-cta .btn.primary {
+    padding: 8px 12px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .nav-cta .btn.primary {
+    display: none;
+  }
+}
+
+/* Mobile nav panel drops cleanly below the fixed header */
 .mobile-nav-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 499;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  box-shadow: 0 12px 32px -8px rgba(32, 40, 64, 0.2);
-  animation: mobileNavIn 0.32s cubic-bezier(0.165, 0.84, 0.44, 1) both;
+  box-shadow: 0 18px 36px -10px rgba(32, 40, 64, 0.24);
+  animation: mobileNavIn 0.28s cubic-bezier(0.165, 0.84, 0.44, 1) both;
+}
+
+.mobile-nav-inner {
+  width: calc(100% - 28px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0 18px;
+  gap: 4px;
+}
+
+html[data-theme="dark"] .mobile-nav-panel {
+  box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.78);
+}
+
+.mobile-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--muted);
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.mobile-nav-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mobile-nav-link.active {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
 }
 
 @keyframes mobileNavIn {
   from {
     opacity: 0;
-    transform: translateY(-16px);
+    transform: translateY(-10px);
   }
   to {
     opacity: 1;

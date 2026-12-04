@@ -4,53 +4,165 @@
 @import "./styles/auth.css";
 
 /* ==========================================================
-   Smooth Section Scroll Animations (Portfolio-style cubic-bezier)
-   Only elements with explicit [data-reveal] attribute will be affected
+   Smooth Section Scroll Animations (Keyframe-driven, Once per Load)
+   Only elements with explicit [data-reveal] attribute are animated
    ========================================================== */
-[data-reveal],
-.scroll-reveal {
+@keyframes spRevealUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 38px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spRevealLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-52px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spRevealRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(52px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spRevealZoom {
+  0% {
+    opacity: 0;
+    transform: scale(0.93) translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spLineGrow {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+[data-reveal]:not(.in):not(.revealed),
+.scroll-reveal:not(.in):not(.revealed) {
   opacity: 0;
-  transform: translateY(32px);
-  transition: opacity 0.75s cubic-bezier(0.165, 0.84, 0.44, 1),
-              transform 0.75s cubic-bezier(0.165, 0.84, 0.44, 1);
+  transform: translate3d(0, 38px, 0);
   will-change: opacity, transform;
 }
 
-[data-reveal="left"] {
-  transform: translateX(-52px);
-  transition: opacity 0.75s cubic-bezier(0.165, 0.84, 0.44, 1),
-              transform 0.75s cubic-bezier(0.165, 0.84, 0.44, 1);
+[data-reveal="left"]:not(.in):not(.revealed) {
+  transform: translate3d(-52px, 0, 0);
 }
 
-[data-reveal="right"] {
-  transform: translateX(52px);
-  transition: opacity 0.75s cubic-bezier(0.165, 0.84, 0.44, 1),
-              transform 0.75s cubic-bezier(0.165, 0.84, 0.44, 1);
+[data-reveal="right"]:not(.in):not(.revealed) {
+  transform: translate3d(52px, 0, 0);
 }
 
-[data-reveal="zoom"] {
-  transform: scale(0.92);
-  transition: opacity 0.7s cubic-bezier(0.165, 0.84, 0.44, 1),
-              transform 0.7s cubic-bezier(0.165, 0.84, 0.44, 1);
+[data-reveal="zoom"]:not(.in):not(.revealed) {
+  transform: scale(0.93) translate3d(0, 18px, 0);
 }
 
-[data-reveal].in,
-.scroll-reveal.in {
+/* On mobile, collapse side entrances into clean vertical reveals to avoid horizontal overflow */
+@media (max-width: 900px) {
+  [data-reveal="left"]:not(.in):not(.revealed),
+  [data-reveal="right"]:not(.in):not(.revealed) {
+    transform: translate3d(0, 32px, 0);
+  }
+}
+
+[data-reveal].in:not(.revealed),
+.scroll-reveal.in:not(.revealed) {
+  animation: spRevealUp 0.78s cubic-bezier(0.165, 0.84, 0.44, 1) calc(var(--d, 0) * 100ms) both;
+}
+
+[data-reveal="left"].in:not(.revealed) {
+  animation: spRevealLeft 0.82s cubic-bezier(0.165, 0.84, 0.44, 1) calc(var(--d, 0) * 100ms) both;
+}
+
+[data-reveal="right"].in:not(.revealed) {
+  animation: spRevealRight 0.82s cubic-bezier(0.165, 0.84, 0.44, 1) calc(var(--d, 0) * 100ms) both;
+}
+
+[data-reveal="zoom"].in:not(.revealed) {
+  animation: spRevealZoom 0.78s cubic-bezier(0.165, 0.84, 0.44, 1) calc(var(--d, 0) * 100ms) both;
+}
+
+@media (max-width: 900px) {
+  [data-reveal="left"].in:not(.revealed),
+  [data-reveal="right"].in:not(.revealed) {
+    animation-name: spRevealUp;
+  }
+}
+
+/* Once reveal finishes, clear animation lock so CSS :hover transitions respond freely */
+[data-reveal].revealed,
+.scroll-reveal.revealed {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+
+/* Staggered Section Title Animations (.sec-head) */
+.sec-head[data-reveal]:not(.in):not(.revealed) {
   opacity: 1 !important;
   transform: none !important;
 }
 
-/* Stagger delays via CSS custom property --d */
-[data-reveal][style*="--d: 0"],
-[data-reveal][style*="--d:0"] { transition-delay: 0ms; }
-[data-reveal][style*="--d: 1"],
-[data-reveal][style*="--d:1"] { transition-delay: 100ms; }
-[data-reveal][style*="--d: 2"],
-[data-reveal][style*="--d:2"] { transition-delay: 200ms; }
-[data-reveal][style*="--d: 3"],
-[data-reveal][style*="--d:3"] { transition-delay: 300ms; }
-[data-reveal][style*="--d: 4"],
-[data-reveal][style*="--d:4"] { transition-delay: 400ms; }
+.sec-head[data-reveal]:not(.in):not(.revealed) .eyebrow,
+.sec-head[data-reveal]:not(.in):not(.revealed) h2,
+.sec-head[data-reveal]:not(.in):not(.revealed) p {
+  opacity: 0;
+}
+
+.sec-head[data-reveal].in:not(.revealed) {
+  animation: none !important;
+  opacity: 1;
+}
+
+.sec-head[data-reveal].in .eyebrow {
+  animation: spRevealLeft 0.7s cubic-bezier(0.165, 0.84, 0.44, 1) 0ms both;
+}
+
+.sec-head[data-reveal].in .eyebrow::before {
+  transform-origin: left center;
+  animation: spLineGrow 0.65s cubic-bezier(0.165, 0.84, 0.44, 1) 120ms both;
+}
+
+.sec-head[data-reveal].in h2 {
+  animation: spRevealUp 0.78s cubic-bezier(0.165, 0.84, 0.44, 1) 110ms both;
+}
+
+.sec-head[data-reveal].in p {
+  animation: spRevealUp 0.78s cubic-bezier(0.165, 0.84, 0.44, 1) 220ms both;
+}
+
+.sec-head[data-reveal].revealed .eyebrow,
+.sec-head[data-reveal].revealed .eyebrow::before,
+.sec-head[data-reveal].revealed h2,
+.sec-head[data-reveal].revealed p {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
 
 /* ==========================================================
    Card Hover Transitions (Smooth & Professional)
@@ -62,7 +174,10 @@
 .bento > div,
 .facility > div,
 .step {
-  transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1) !important;
+  transition: transform 0.35s cubic-bezier(0.165, 0.84, 0.44, 1),
+              box-shadow 0.35s cubic-bezier(0.165, 0.84, 0.44, 1),
+              border-color 0.3s ease,
+              background-color 0.3s ease;
   will-change: transform, box-shadow, border-color;
 }
 
@@ -174,20 +289,38 @@ html[data-theme="dark"] .panel:hover {
   animation: none !important;
 }
 
-.marquee-track span {
-  display: flex !important;
-  gap: 12px !important;
+.marquee-track span.marquee-item {
+  display: inline-flex !important;
+  gap: 10px !important;
   align-items: center !important;
-  color: var(--faint) !important;
+  color: var(--text) !important;
   font-family: var(--display) !important;
   font-weight: 600 !important;
-  font-size: 1.05rem !important;
+  font-size: 1rem !important;
   white-space: nowrap !important;
 }
 
-.marquee-track span svg,
-.marquee-track span .icon {
-  color: var(--accent) !important;
+.marquee-ico {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--mc, var(--primary)) !important;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
+.marquee-ico .icon,
+.marquee-ico svg {
+  width: 20px;
+  height: 20px;
+  color: inherit !important;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  fill: color-mix(in srgb, var(--mc, var(--primary)) 18%, transparent);
+}
+
+.marquee-item:hover .marquee-ico {
+  transform: scale(1.14);
 }
 
 @keyframes marqueeLoop {
@@ -469,32 +602,88 @@ html[data-theme="dark"] .float-chip {
   .float-chip { display: none !important; }
   .hero-screen-img { height: 260px; }
 }
-.btn.ghost:hover {
-  transform: translateY(-3px) scale(1.02) !important;
-  background: var(--surface-2) !important;
-  border-color: var(--accent) !important;
-  box-shadow: 0 8px 24px -6px rgba(32, 40, 64, 0.16) !important;
+
+/* ==========================================================
+   Theme-Aware Brand Logo (Transparent PNG Lockups)
+   Uniform, prominent sizing across website, portals, and auth
+   ========================================================== */
+.brand-logo {
+  display: inline-flex !important;
+  align-items: center;
+  flex-shrink: 0;
+  line-height: 0;
+  text-decoration: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-.btn.dark:hover {
-  transform: translateY(-3px) scale(1.02) !important;
-  background: var(--accent) !important;
-  box-shadow: 0 8px 24px -6px rgba(118, 125, 154, 0.35) !important;
+.brand-logo:hover {
+  opacity: 0.92;
 }
 
-.btn:active {
-  transform: scale(0.97) translateY(0) !important;
-  transition-duration: 0.1s !important;
+.brand-logo-img {
+  height: 52px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  transition: height 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
-.iconbtn,
-.theme-toggle {
-  transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1) !important;
+.nav.scrolled .container {
+  height: 68px;
 }
 
-.iconbtn:hover,
-.theme-toggle:hover {
-  transform: translateY(-3px) scale(1.06) !important;
-  border-color: var(--border-strong) !important;
-  box-shadow: 0 8px 22px -6px rgba(32, 40, 64, 0.22) !important;
+.nav.scrolled .brand-logo-img,
+.shop-nav .brand-logo-img,
+footer .brand-logo-img,
+.side .brand-logo-img,
+.ax-art .brand-logo-img {
+  height: 52px;
+}
+
+footer .brand-logo:hover {
+  transform: none;
+}
+
+.side .brand-logo {
+  padding: 14px 12px 12px 16px !important;
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.ax-art .brand-logo {
+  position: absolute;
+  left: 50px;
+  top: 32px;
+}
+
+@media (max-width: 860px) {
+  .ax-art .brand-logo {
+    left: 28px;
+    top: 22px;
+  }
+  .ax-art .brand-logo-img {
+    height: 46px;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-logo-img,
+  .nav.scrolled .brand-logo-img,
+  .shop-nav .brand-logo-img,
+  footer .brand-logo-img,
+  .side .brand-logo-img {
+    height: 40px;
+  }
+}
+
+@media (max-width: 400px) {
+  .ax-art .brand-logo {
+    left: 22px;
+    top: 20px;
+  }
+  .ax-art .brand-logo-img {
+    height: 40px;
+  }
 }

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import logoLight from '../Images/logo/logo-light.jpeg';
-import logoDark from '../Images/logo/logo-dark.jpeg';
+import logoLight from '../Images/logo/logo-light.png';
+import logoDark from '../Images/logo/logo-dark.png';
 
 const ThemeContext = createContext();
 

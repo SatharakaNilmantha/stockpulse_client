@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Icon from '../../Components/IconComponent/Icon';
+import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import { useAuth } from '../../Context/AuthContext';
 import { showToast } from '../../Components/PopupMessageComponent/PopupMessage';
@@ -77,10 +78,7 @@ export default function LoginPage() {
         <i className="ax-shape ax-s4"></i>
 
         <aside className="ax-art">
-          <Link to="/" className="logo">
-            <span className="logo-mark"><Icon name="pulse" /></span>
-            StockPulse
-          </Link>
+          <BrandLogo to="/" variant="dark" />
           <h2>Welcome</h2>
           <h3>To your stock control portal</h3>
           <p>

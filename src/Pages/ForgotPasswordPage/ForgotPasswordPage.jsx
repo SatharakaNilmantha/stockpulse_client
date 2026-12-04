@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../../Components/IconComponent/Icon';
+import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import { showToast } from '../../Components/PopupMessageComponent/PopupMessage';
 
@@ -29,10 +30,7 @@ export default function ForgotPasswordPage() {
         <i className="ax-shape ax-s4"></i>
 
         <aside className="ax-art">
-          <Link to="/" className="logo">
-            <span className="logo-mark"><Icon name="pulse" /></span>
-            StockPulse
-          </Link>
+          <BrandLogo to="/" variant="dark" />
           <h2>Forgot?</h2>
           <h3>We will help you get back in</h3>
           <p>
