@@ -5,7 +5,34 @@ import BrandLogo from '../../Components/BrandLogoComponent/BrandLogo';
 import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import Modal from '../../Components/ModalComponent/Modal';
 import { useAuth } from '../../Context/AuthContext';
+import { productService } from '../../Services/productService';
+import { categoryService } from '../../Services/categoryService';
+import { orderService } from '../../Services/orderService';
+import { notificationService } from '../../Services/notificationService';
+import { userService } from '../../Services/userService';
+import { extractApiError, resolveAssetUrl } from '../../Services/api';
 import { showToast } from '../../Components/PopupMessageComponent/PopupMessage';
+
+function inferCategoryIcon(name = '') {
+  const n = String(name).toLowerCase();
+  if (n.includes('stor') || n.includes('shelf')) return 'layers';
+  if (n.includes('devic') || n.includes('scan') || n.includes('pos')) return 'cpu';
+  if (n.includes('pack') || n.includes('label') || n.includes('tape')) return 'tag';
+  if (n.includes('equip') || n.includes('pallet')) return 'truck';
+  if (n.includes('safe') || n.includes('vest')) return 'shield';
+  return 'box';
+}
+
+function formatDateTime(iso) {
+  if (!iso) return 'Just now';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return String(iso);
+  }
+}
 
 const INITIAL_PRODUCTS = [
   { id: 1, name: 'Industrial Shelf Unit', subtitle: 'Heavy-duty steel', sku: 'SKU-1001', category: 'Storage', price: 24500, available: 120, reserved: 6, status: 'ok', stockPercent: 80, icon: 'layers' },
@@ -59,20 +86,18 @@ export default function ManagerPage() {
   const [orderTab, setOrderTab] = useState('all');
 
   // Data States
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
-  const [movements, setMovements] = useState(INITIAL_MOVEMENTS);
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
-  const [alerts, setAlerts] = useState([
-    { id: 1, title: 'Critical: Thermal Label Roll has 3 left', sub: 'Threshold is 20 · 12 min ago', type: 'bad' },
-    { id: 2, title: 'Low stock: Barcode Scanner X2', sub: '8 left · 1 h ago', type: 'warn' },
-    { id: 3, title: 'New order ORD-0418 from Nimal Perera', sub: '2 h ago', type: 'cart' },
-    { id: 4, title: 'ORD-0409 delivered', sub: 'Yesterday', type: 'check', read: true },
-  ]);
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [profileData, setProfileData] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   // Modals
   const [prodModalOpen, setProdModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [prodImageFile, setProdImageFile] = useState(null);
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [stockTarget, setStockTarget] = useState(null);
   const [stockMovementType, setStockMovementType] = useState('IN');
@@ -81,8 +106,10 @@ export default function ManagerPage() {
   const [stockNotes, setStockNotes] = useState('');
 
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
+  const [catActive, setCatActive] = useState(true);
 
   const [viewDetails, setViewDetails] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -91,11 +118,12 @@ export default function ManagerPage() {
   const [prodForm, setProdForm] = useState({
     name: '',
     sku: '',
-    category: 'Storage',
+    categoryId: '',
     price: '',
     quantity: 0,
     threshold: 10,
     desc: '',
+    imageUrl: '',
   });
 
   // Profile tabs
@@ -115,107 +143,358 @@ export default function ManagerPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const fetchMovementsForProducts = async (prodList) => {
+    if (!Array.isArray(prodList) || prodList.length === 0) {
+      setMovements([]);
+      return;
+    }
+    const nameById = Object.fromEntries(prodList.map((p) => [p.id, p.name]));
+    const results = await Promise.allSettled(
+      prodList.slice(0, 25).map((p) => productService.getMovements(p.id))
+    );
+    const merged = [];
+    results.forEach((res) => {
+      if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+        res.value.forEach((m) => {
+          const type = String(m.movementType || 'ADJUST').toUpperCase();
+          const sign = type === 'OUT' || type === 'RESERVE' ? '−' : '+';
+          merged.push({
+            id: m.id,
+            time: formatDateTime(m.createdAt),
+            createdAtMs: m.createdAt ? new Date(m.createdAt).getTime() : 0,
+            product: nameById[m.productId] || `Product #${m.productId}`,
+            type,
+            qty: `${sign}${Math.abs(Number(m.quantity || 0))}`,
+            ref: m.referenceId || m.notes || '—',
+            by: m.performedBy ? `User #${m.performedBy}` : 'System',
+          });
+        });
+      }
+    });
+    merged.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    setMovements(merged);
+  };
+
+  const loadAllManagerData = async () => {
+    try {
+      const [prodRes, catRes, ordRes, notifRes] = await Promise.allSettled([
+        productService.getAll(),
+        categoryService.getAll(),
+        orderService.getAllOrders(),
+        notificationService.getMy(0, 20),
+      ]);
+
+      const rawCats = catRes.status === 'fulfilled' && Array.isArray(catRes.value) ? catRes.value : [];
+      const rawProds = prodRes.status === 'fulfilled' && Array.isArray(prodRes.value) ? prodRes.value : [];
+      const catNameMap = Object.fromEntries(rawCats.map((c) => [c.id, c.name]));
+
+      const mappedProds = rawProds
+        .filter((p) => p.isActive !== false)
+        .map((p) => {
+          const avail = Number(p.quantityAvailable ?? 0);
+          const threshold = Number(p.lowStockThreshold ?? 10);
+          const status = avail <= 0 ? 'out' : avail <= threshold ? 'low' : 'ok';
+          const catName = catNameMap[p.categoryId] || 'Uncategorized';
+          return {
+            ...p,
+            subtitle: p.description || 'Catalog item',
+            category: catName,
+            available: avail,
+            reserved: Number(p.quantityReserved ?? 0),
+            threshold,
+            price: Number(p.price ?? 0),
+            status,
+            stockPercent: Math.min(100, Math.max(avail > 0 ? 8 : 0, Math.round((avail / Math.max(threshold * 4, 50)) * 100))),
+            icon: inferCategoryIcon(catName || p.name),
+            resolvedImageUrl: resolveAssetUrl(p.imageUrl),
+          };
+        });
+      setProducts(mappedProds);
+
+      const countsByCat = {};
+      mappedProds.forEach((p) => {
+        countsByCat[p.categoryId] = (countsByCat[p.categoryId] || 0) + 1;
+      });
+      setCategories(
+        rawCats.map((c) => ({
+          ...c,
+          desc: c.description || 'Product category',
+          count: countsByCat[c.id] || 0,
+          active: c.isActive !== false,
+          icon: inferCategoryIcon(c.name),
+        }))
+      );
+
+      if (ordRes.status === 'fulfilled' && Array.isArray(ordRes.value)) {
+        setOrders(
+          ordRes.value.map((o) => ({
+            ...o,
+            displayId: o.orderNumber || `ORD-${o.id}`,
+            buyer: o.shippingAddress || `Order #${o.id}`,
+            itemsCount: Array.isArray(o.items) ? o.items.length : 0,
+            itemsList: Array.isArray(o.items) ? o.items : [],
+            total: Number(o.totalAmount || 0),
+            status: String(o.status || 'PENDING').toUpperCase(),
+          }))
+        );
+      }
+
+      if (notifRes.status === 'fulfilled') {
+        const list = Array.isArray(notifRes.value?.content) ? notifRes.value.content : [];
+        setAlerts(
+          list.map((n) => ({
+            id: n.id,
+            title: n.title || n.message || n.type || 'Notification',
+            sub: `${n.message || ''} · ${formatDateTime(n.createdAt || n.sentAt)}`,
+            type: String(n.status || '').toUpperCase() === 'FAILED'
+              ? 'bad'
+              : String(n.type || '').toUpperCase().includes('LOW')
+              ? 'warn'
+              : String(n.type || '').toUpperCase().includes('ORDER')
+              ? 'cart'
+              : 'check',
+            read: Boolean(n.readAt),
+          }))
+        );
+      }
+
+      await fetchMovementsForProducts(mappedProds);
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to load manager data'), 'error');
+    }
+  };
+
+  useEffect(() => {
+    loadAllManagerData();
+    if (user?.email) {
+      userService.getMe(user.email).then(setProfileData).catch(() => {});
+    }
+  }, [user?.email]);
+
   const handleOpenAddProduct = () => {
     setEditingProduct(null);
-    setProdForm({ name: '', sku: `SKU-${Math.floor(1000 + Math.random() * 9000)}`, category: 'Storage', price: '', quantity: 0, threshold: 10, desc: '' });
+    setProdImageFile(null);
+    const defaultCatId = categories[0]?.id || '';
+    setProdForm({
+      name: '',
+      sku: `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
+      categoryId: defaultCatId,
+      price: '',
+      quantity: 0,
+      threshold: 10,
+      desc: '',
+      imageUrl: '',
+    });
     setProdModalOpen(true);
   };
 
-  const handleOpenEditProduct = (p) => {
-    setEditingProduct(p);
-    setProdForm({ name: p.name, sku: p.sku, category: p.category, price: p.price, quantity: p.available, threshold: 10, desc: p.subtitle });
-    setProdModalOpen(true);
-  };
-
-  const handleSaveProduct = (e) => {
-    e.preventDefault();
-    if (editingProduct) {
-      setProducts(products.map(p => p.id === editingProduct.id ? {
-        ...p,
-        name: prodForm.name,
-        category: prodForm.category,
-        price: Number(prodForm.price),
-        subtitle: prodForm.desc || p.subtitle,
-      } : p));
-      showToast('Product updated');
-    } else {
-      const newP = {
-        id: Date.now(),
-        name: prodForm.name,
-        subtitle: prodForm.desc || 'Standard catalog item',
-        sku: prodForm.sku,
-        category: prodForm.category,
-        price: Number(prodForm.price) || 0,
-        available: Number(prodForm.quantity) || 0,
-        reserved: 0,
-        status: (Number(prodForm.quantity) > 10 ? 'ok' : Number(prodForm.quantity) > 0 ? 'low' : 'out'),
-        stockPercent: Math.min(100, Math.max(5, (Number(prodForm.quantity) / 100) * 100)),
-        icon: 'box',
-      };
-      setProducts([newP, ...products]);
-      showToast('Product saved');
+  const handleOpenEditProduct = async (p) => {
+    setProdImageFile(null);
+    try {
+      const fresh = await productService.getById(p.id);
+      setEditingProduct({ ...p, ...fresh });
+      setProdForm({
+        name: fresh.name ?? p.name,
+        sku: fresh.sku ?? p.sku,
+        categoryId: fresh.categoryId ?? p.categoryId ?? categories[0]?.id ?? '',
+        price: fresh.price ?? p.price,
+        quantity: fresh.quantityAvailable ?? p.available,
+        threshold: fresh.lowStockThreshold ?? p.threshold ?? 10,
+        desc: fresh.description ?? p.subtitle ?? '',
+        imageUrl: fresh.imageUrl || p.imageUrl || '',
+      });
+    } catch {
+      setEditingProduct(p);
+      setProdForm({
+        name: p.name,
+        sku: p.sku,
+        categoryId: p.categoryId ?? categories[0]?.id ?? '',
+        price: p.price,
+        quantity: p.available,
+        threshold: p.threshold ?? 10,
+        desc: p.subtitle,
+        imageUrl: p.imageUrl || '',
+      });
     }
-    setProdModalOpen(false);
+    setProdModalOpen(true);
   };
 
-  const handleSaveStock = (e) => {
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
-    if (!stockTarget) return;
-    const qtyNum = Number(stockQty);
-    const sign = stockMovementType === 'IN' ? 1 : -1;
-    setProducts(products.map(p => {
-      if (p.id === stockTarget.id) {
-        const nextAvail = Math.max(0, p.available + (qtyNum * sign));
-        return {
-          ...p,
-          available: nextAvail,
-          status: nextAvail > 10 ? 'ok' : nextAvail > 0 ? 'low' : 'out',
-        };
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (editingProduct) {
+        await productService.update(editingProduct.id, {
+          name: prodForm.name,
+          sku: prodForm.sku,
+          description: prodForm.desc,
+          categoryId: Number(prodForm.categoryId),
+          price: Number(prodForm.price),
+          quantityAvailable: Number(prodForm.quantity),
+          lowStockThreshold: Number(prodForm.threshold),
+          isActive: true,
+        });
+        if (prodImageFile) {
+          await productService.uploadImage(editingProduct.id, prodImageFile);
+        }
+        showToast('Product updated');
+      } else {
+        await productService.create(
+          {
+            name: prodForm.name,
+            sku: prodForm.sku,
+            description: prodForm.desc,
+            categoryId: Number(prodForm.categoryId),
+            price: Number(prodForm.price),
+            quantityAvailable: Number(prodForm.quantity) || 0,
+            lowStockThreshold: Number(prodForm.threshold) || 10,
+            isActive: true,
+          },
+          prodImageFile
+        );
+        showToast('Product saved');
       }
-      return p;
-    }));
-    // Record movement
-    setMovements([{
-      id: Date.now(),
-      time: 'Just now',
-      product: stockTarget.name,
-      type: stockMovementType,
-      qty: (stockMovementType === 'IN' ? `+${qtyNum}` : `−${qtyNum}`),
-      ref: stockRef || 'Manual',
-      by: user?.name || 'Tharushi M.',
-    }, ...movements]);
-
-    showToast('Stock updated');
-    setStockModalOpen(false);
+      setProdModalOpen(false);
+      setProdImageFile(null);
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to save product'), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleCreateCategory = (e) => {
+  const handleRemoveProductImage = async () => {
+    if (!editingProduct?.id) return;
+    try {
+      await productService.deleteImage(editingProduct.id);
+      setProdForm((prev) => ({ ...prev, imageUrl: '' }));
+      showToast('Product image removed');
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to delete image'), 'error');
+    }
+  };
+
+  const handleSaveStock = async (e) => {
     e.preventDefault();
-    const newCat = {
-      id: Date.now(),
-      name: catName,
-      desc: catDesc || 'Product category',
-      count: 0,
-      active: true,
-      icon: 'tag',
-    };
-    setCategories([...categories, newCat]);
-    showToast('Category created');
+    if (!stockTarget || saving) return;
+    setSaving(true);
+    try {
+      await productService.adjustStock(stockTarget.id, {
+        movementType: stockMovementType,
+        quantity: Number(stockQty),
+        notes: [stockRef, stockNotes].filter(Boolean).join(' · ') || 'Manual adjustment',
+      });
+      showToast('Stock updated');
+      setStockModalOpen(false);
+      setStockRef('');
+      setStockNotes('');
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to adjust stock'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOpenAddCategory = () => {
+    setEditingCategory(null);
     setCatName('');
     setCatDesc('');
-    setCatModalOpen(false);
+    setCatActive(true);
+    setCatModalOpen(true);
   };
 
-  const handleDelete = () => {
-    if (!deleteTarget) return;
-    if (deleteTarget.type === 'product') {
-      setProducts(products.filter(p => p.id !== deleteTarget.data.id));
-      showToast(`${deleteTarget.data.name} deleted`);
-    } else if (deleteTarget.type === 'category') {
-      setCategories(categories.filter(c => c.id !== deleteTarget.data.id));
-      showToast(`${deleteTarget.data.name} deleted`);
+  const handleOpenEditCategory = async (c) => {
+    try {
+      const fresh = await categoryService.getById(c.id);
+      setEditingCategory(fresh);
+      setCatName(fresh.name || c.name);
+      setCatDesc(fresh.description || c.desc || '');
+      setCatActive(fresh.isActive !== false);
+    } catch {
+      setEditingCategory(c);
+      setCatName(c.name);
+      setCatDesc(c.desc || '');
+      setCatActive(c.active !== false);
     }
-    setDeleteTarget(null);
+    setCatModalOpen(true);
+  };
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (editingCategory) {
+        await categoryService.update(editingCategory.id, {
+          name: catName.trim(),
+          description: catDesc.trim(),
+          isActive: catActive,
+        });
+        showToast('Category updated');
+      } else {
+        await categoryService.create({
+          name: catName.trim(),
+          description: catDesc.trim(),
+          isActive: true,
+        });
+        showToast('Category created');
+      }
+      setCatName('');
+      setCatDesc('');
+      setEditingCategory(null);
+      setCatModalOpen(false);
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to save category'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderId, nextStatus, displayNumber) => {
+    try {
+      const msg = await orderService.updateStatus(orderId, nextStatus);
+      showToast(typeof msg === 'string' && msg ? msg : `${displayNumber || orderId} updated to ${nextStatus}`);
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to update order status'), 'error');
+    }
+  };
+
+  const handleViewOrder = async (o) => {
+    try {
+      const fresh = await orderService.getOrderById(o.id);
+      setViewDetails({
+        ...o,
+        ...fresh,
+        displayId: fresh.orderNumber || o.displayId || `ORD-${fresh.id}`,
+        itemsList: Array.isArray(fresh.items) ? fresh.items : o.itemsList || [],
+        total: Number(fresh.totalAmount ?? o.total ?? 0),
+      });
+    } catch {
+      setViewDetails(o);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.type === 'product') {
+        await productService.delete(deleteTarget.data.id);
+        showToast(`${deleteTarget.data.name} deleted`);
+      } else if (deleteTarget.type === 'category') {
+        await categoryService.delete(deleteTarget.data.id);
+        showToast(`${deleteTarget.data.name} deleted`);
+      }
+      setDeleteTarget(null);
+      await loadAllManagerData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Delete failed'), 'error');
+    }
   };
 
   const filteredProducts = products.filter(p => {
@@ -303,7 +582,7 @@ export default function ManagerPage() {
         >
           <Icon name="list" />
           Orders
-          <span className="count">{orders.filter(o => o.status === 'PENDING').length || 5}</span>
+          <span className="count">{orders.filter(o => o.status === 'PENDING').length}</span>
         </button>
         <button
           className={`nav-item ${activeView === 'alerts' ? 'active' : ''}`}
@@ -401,17 +680,17 @@ export default function ManagerPage() {
               <div className="kpi-grid">
                 <div className="kpi">
                   <small><Icon name="box" />Active products</small>
-                  <b>1,284</b>
-                  <span className="delta up">▲ 24 new</span>
+                  <b>{products.length}</b>
+                  <span className="delta up">{categories.length} categories</span>
                 </div>
                 <div className="kpi">
                   <small><Icon name="layers" />Units in stock</small>
-                  <b>48,920</b>
-                  <span className="delta up">▲ 3.2%</span>
+                  <b>{products.reduce((sum, p) => sum + (p.available || 0), 0).toLocaleString()}</b>
+                  <span className="delta up">{products.reduce((sum, p) => sum + (p.reserved || 0), 0)} reserved</span>
                 </div>
                 <div className="kpi">
                   <small><Icon name="alert" />Low stock items</small>
-                  <b style={{ color: 'var(--warn)' }}>12</b>
+                  <b style={{ color: 'var(--warn)' }}>{products.filter((p) => p.status === 'low' || p.status === 'out').length}</b>
                   <span className="delta down">Restock soon</span>
                 </div>
                 <div className="kpi">
@@ -440,30 +719,27 @@ export default function ManagerPage() {
                   <h3>Low stock</h3>
                   <p className="sub">At or below threshold</p>
                   <div className="list">
-                    <div className="li">
-                      <div className="thumb"><Icon name="box" /></div>
-                      <div className="grow">
-                        <b>Barcode Scanner X2</b>
-                        <small>8 left · limit 10</small>
+                    {products.filter((p) => p.status === 'low' || p.status === 'out').slice(0, 4).map((p) => (
+                      <div className="li" key={p.id}>
+                        <div className="thumb"><Icon name={p.icon || 'box'} /></div>
+                        <div className="grow">
+                          <b>{p.name}</b>
+                          <small>{p.available} left · limit {p.threshold}</small>
+                        </div>
+                        <span className={`badge ${p.status === 'out' ? 'bad' : 'warn'}`}>
+                          {p.status === 'out' ? 'Out' : 'Low'}
+                        </span>
                       </div>
-                      <span className="badge warn">Low</span>
-                    </div>
-                    <div className="li">
-                      <div className="thumb"><Icon name="box" /></div>
-                      <div className="grow">
-                        <b>Thermal Label Roll</b>
-                        <small>3 left · limit 20</small>
+                    ))}
+                    {products.filter((p) => p.status === 'low' || p.status === 'out').length === 0 && (
+                      <div className="li">
+                        <div className="thumb"><Icon name="check" /></div>
+                        <div className="grow">
+                          <b>All products healthy</b>
+                          <small>Nothing below threshold</small>
+                        </div>
                       </div>
-                      <span className="badge bad">Critical</span>
-                    </div>
-                    <div className="li">
-                      <div className="thumb"><Icon name="box" /></div>
-                      <div className="grow">
-                        <b>Pallet Wrap 500m</b>
-                        <small>9 left · limit 10</small>
-                      </div>
-                      <span className="badge warn">Low</span>
-                    </div>
+                    )}
                   </div>
                   <button
                     className="btn ghost sm block"
@@ -483,16 +759,13 @@ export default function ManagerPage() {
                     <div className="li" key={o.id}>
                       <div className="thumb"><Icon name="cart" /></div>
                       <div className="grow">
-                        <b>{o.id} · {o.buyer}</b>
-                        <small>{o.items} items · Rs. {o.total.toLocaleString()}</small>
+                        <b>{o.displayId || o.id} · {o.buyer}</b>
+                        <small>{o.itemsCount ?? o.items?.length ?? 0} items · Rs. {o.total.toLocaleString()}</small>
                       </div>
                       <span className="badge warn">Pending</span>
                       <button
                         className="btn sm primary"
-                        onClick={() => {
-                          setOrders(orders.map(item => item.id === o.id ? { ...item, status: 'CONFIRMED' } : item));
-                          showToast(`${o.id} confirmed`);
-                        }}
+                        onClick={() => handleUpdateOrderStatus(o.id, 'CONFIRMED', o.displayId)}
                       >
                         Confirm
                       </button>
@@ -568,7 +841,17 @@ export default function ManagerPage() {
                       <tr key={p.id} data-status={p.status}>
                         <td>
                           <div className="cell">
-                            <div className="thumb"><Icon name={p.icon || 'box'} /></div>
+                            <div className="thumb" style={{ overflow: 'hidden' }}>
+                              {p.resolvedImageUrl ? (
+                                <img
+                                  src={p.resolvedImageUrl}
+                                  alt={p.name}
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                />
+                              ) : (
+                                <Icon name={p.icon || 'box'} />
+                              )}
+                            </div>
                             <div>
                               {p.name}
                               <small>{p.subtitle}</small>
@@ -635,7 +918,7 @@ export default function ManagerPage() {
                   <h2>Categories</h2>
                   <p>Group products so buyers find them faster.</p>
                 </div>
-                <button className="btn primary sm" onClick={() => setCatModalOpen(true)}>
+                <button className="btn primary sm" onClick={handleOpenAddCategory}>
                   <Icon name="plus" />
                   New category
                 </button>
@@ -652,9 +935,7 @@ export default function ManagerPage() {
                       <button
                         className="ia edit"
                         aria-label="Edit"
-                        onClick={() => {
-                          showToast('Category edit saved');
-                        }}
+                        onClick={() => handleOpenEditCategory(c)}
                       >
                         <Icon name="edit" />
                       </button>
@@ -820,9 +1101,9 @@ export default function ManagerPage() {
                   <tbody>
                     {filteredOrders.map((o) => (
                       <tr key={o.id} data-status={o.status}>
-                        <td className="mono">{o.id}</td>
+                        <td className="mono">{o.displayId || o.id}</td>
                         <td>{o.buyer}</td>
-                        <td>{o.items}</td>
+                        <td>{o.itemsCount ?? o.items}</td>
                         <td>Rs. {o.total.toLocaleString()}</td>
                         <td>
                           <span
@@ -831,7 +1112,7 @@ export default function ManagerPage() {
                                 ? 'ok'
                                 : o.status === 'PENDING'
                                 ? 'warn'
-                                : o.status === 'CANCELLED'
+                                : o.status === 'CANCELLED' || o.status === 'FAILED'
                                 ? 'bad'
                                 : 'info'
                             }`}
@@ -845,19 +1126,13 @@ export default function ManagerPage() {
                               <>
                                 <button
                                   className="btn sm primary"
-                                  onClick={() => {
-                                    setOrders(orders.map(item => item.id === o.id ? { ...item, status: 'CONFIRMED' } : item));
-                                    showToast(`${o.id} confirmed`);
-                                  }}
+                                  onClick={() => handleUpdateOrderStatus(o.id, 'CONFIRMED', o.displayId)}
                                 >
                                   Confirm
                                 </button>
                                 <button
                                   className="btn sm danger"
-                                  onClick={() => {
-                                    setOrders(orders.map(item => item.id === o.id ? { ...item, status: 'CANCELLED' } : item));
-                                    showToast(`${o.id} cancelled`);
-                                  }}
+                                  onClick={() => handleUpdateOrderStatus(o.id, 'CANCELLED', o.displayId)}
                                 >
                                   Cancel
                                 </button>
@@ -866,10 +1141,7 @@ export default function ManagerPage() {
                             {o.status === 'CONFIRMED' && (
                               <button
                                 className="btn sm dark"
-                                onClick={() => {
-                                  setOrders(orders.map(item => item.id === o.id ? { ...item, status: 'SHIPPED' } : item));
-                                  showToast('Marked as shipped');
-                                }}
+                                onClick={() => handleUpdateOrderStatus(o.id, 'SHIPPED', o.displayId)}
                               >
                                 Mark shipped
                               </button>
@@ -877,10 +1149,7 @@ export default function ManagerPage() {
                             {o.status === 'SHIPPED' && (
                               <button
                                 className="btn sm dark"
-                                onClick={() => {
-                                  setOrders(orders.map(item => item.id === o.id ? { ...item, status: 'DELIVERED' } : item));
-                                  showToast('Marked as delivered');
-                                }}
+                                onClick={() => handleUpdateOrderStatus(o.id, 'DELIVERED', o.displayId)}
                               >
                                 Mark delivered
                               </button>
@@ -889,7 +1158,7 @@ export default function ManagerPage() {
                               type="button"
                               className="ia view"
                               title="View order"
-                              onClick={() => setViewDetails(o)}
+                              onClick={() => handleViewOrder(o)}
                             >
                               <Icon name="eye" />
                             </button>
@@ -913,9 +1182,14 @@ export default function ManagerPage() {
                 </div>
                 <button
                   className="btn ghost sm"
-                  onClick={() => {
-                    setAlerts(alerts.map(a => ({ ...a, read: true })));
-                    showToast('All marked as read');
+                  onClick={async () => {
+                    try {
+                      await notificationService.markAllAsRead();
+                      setAlerts(alerts.map(a => ({ ...a, read: true })));
+                      showToast('All marked as read');
+                    } catch (err) {
+                      showToast(extractApiError(err, 'Failed to mark notifications read'), 'error');
+                    }
                   }}
                 >
                   <Icon name="check" />
@@ -925,8 +1199,28 @@ export default function ManagerPage() {
 
               <div className="panel">
                 <div className="list">
+                  {alerts.length === 0 && (
+                    <div className="empty">
+                      <Icon name="bell" />
+                      <b>No alerts yet</b>
+                      <p>Low-stock and order alerts will appear here.</p>
+                    </div>
+                  )}
                   {alerts.map((a) => (
-                    <div className="li" key={a.id}>
+                    <div
+                      className="li"
+                      key={a.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={async () => {
+                        if (a.read) return;
+                        try {
+                          await notificationService.markAsRead(a.id);
+                          setAlerts((prev) => prev.map((x) => (x.id === a.id ? { ...x, read: true } : x)));
+                        } catch {
+                          // Ignore
+                        }
+                      }}
+                    >
                       <div
                         className="thumb"
                         style={{
@@ -960,17 +1254,26 @@ export default function ManagerPage() {
               </div>
 
               <div className="pf-head">
-                <div className="avatar">TM</div>
+                <div className="avatar">
+                  {(profileData?.fullName || user?.fullName || user?.name || 'MG')
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </div>
                 <div style={{ flex: 1, minWidth: '220px' }}>
-                  <h2>Tharushi M.</h2>
+                  <h2>{profileData?.fullName || user?.fullName || user?.name || 'Manager'}</h2>
                   <div style={{ color: 'var(--muted)' }}>Warehouse Manager · Warehouse Operations</div>
                   <div className="pf-meta">
-                    <span>ID EMP-0143</span>
-                    <span>tharushi.m@stockpulse.lk</span>
-                    <span>Last sign-in: Today, 07:41 · Colombo (Edge, Windows)</span>
+                    <span>ID USR-{profileData?.id || user?.id || '—'}</span>
+                    <span>{profileData?.email || user?.email || 'manager@stockpulse.lk'}</span>
+                    <span>{profileData?.phone || 'Phone not set'}</span>
                   </div>
                 </div>
-                <span className="badge ok">Account active</span>
+                <span className={`badge ${profileData?.isActive === false ? 'mute' : 'ok'}`}>
+                  {profileData?.isActive === false ? 'Inactive' : 'Account active'}
+                </span>
               </div>
 
               <div className="pf-tabs">
@@ -1182,10 +1485,13 @@ export default function ManagerPage() {
               <label>Category</label>
               <select
                 className="select"
-                value={prodForm.category}
-                onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })}
+                value={prodForm.categoryId}
+                required
+                onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
               >
-                {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
               </select>
             </div>
             <div className="field">
@@ -1234,17 +1540,37 @@ export default function ManagerPage() {
           </div>
           <div className="field">
             <label>Image</label>
-            <div className="drop" onClick={() => showToast('File picker opened')}>
+            <label className="drop" style={{ cursor: 'pointer', display: 'block' }}>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                style={{ display: 'none' }}
+                onChange={(e) => setProdImageFile(e.target.files?.[0] || null)}
+              />
               <Icon name="upload" /><br />
-              Drag a file here or click to upload (PNG, JPG, WEBP)
-            </div>
+              {prodImageFile
+                ? `Selected: ${prodImageFile.name}`
+                : prodForm.imageUrl
+                ? 'Click to replace current product image'
+                : 'Click to upload image (PNG, JPG, WEBP)'}
+            </label>
+            {editingProduct && prodForm.imageUrl && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                style={{ marginTop: '8px' }}
+                onClick={handleRemoveProductImage}
+              >
+                Remove current image
+              </button>
+            )}
           </div>
           <div className="modal-foot">
             <button type="button" className="btn ghost" onClick={() => setProdModalOpen(false)}>
               Cancel
             </button>
-            <button className="btn primary" type="submit">
-              Save product
+            <button className="btn primary" type="submit" disabled={saving}>
+              {saving ? 'Saving...' : 'Save product'}
             </button>
           </div>
         </form>
@@ -1319,19 +1645,19 @@ export default function ManagerPage() {
             <button type="button" className="btn ghost" onClick={() => setStockModalOpen(false)}>
               Cancel
             </button>
-            <button className="btn primary" type="submit">
-              Update stock
+            <button className="btn primary" type="submit" disabled={saving}>
+              {saving ? 'Saving...' : 'Update stock'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* NEW CATEGORY MODAL */}
+      {/* NEW / EDIT CATEGORY MODAL */}
       <Modal
         isOpen={catModalOpen}
         onClose={() => setCatModalOpen(false)}
-        title="New category"
-        subtitle="Add a product group."
+        title={editingCategory ? 'Edit category' : 'New category'}
+        subtitle={editingCategory ? 'Update category details.' : 'Add a product group.'}
       >
         <form onSubmit={handleCreateCategory}>
           <div className="field">
@@ -1351,12 +1677,24 @@ export default function ManagerPage() {
               onChange={(e) => setCatDesc(e.target.value)}
             />
           </div>
+          {editingCategory && (
+            <div className="field">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={catActive}
+                  onChange={(e) => setCatActive(e.target.checked)}
+                />{' '}
+                Category active
+              </label>
+            </div>
+          )}
           <div className="modal-foot">
             <button type="button" className="btn ghost" onClick={() => setCatModalOpen(false)}>
               Cancel
             </button>
-            <button className="btn primary" type="submit">
-              Create
+            <button className="btn primary" type="submit" disabled={saving}>
+              {saving ? 'Saving...' : editingCategory ? 'Save changes' : 'Create'}
             </button>
           </div>
         </form>
@@ -1366,18 +1704,30 @@ export default function ManagerPage() {
       <Modal
         isOpen={!!viewDetails}
         onClose={() => setViewDetails(null)}
-        title={viewDetails ? `Order ${viewDetails.id}` : 'Order details'}
+        title={viewDetails ? `Order ${viewDetails.displayId || viewDetails.id}` : 'Order details'}
         subtitle="Summary and fulfilment state"
       >
         {viewDetails && (
           <div>
             <div className="kv">
-              <div><span>Order ID</span><b>{viewDetails.id}</b></div>
-              <div><span>Buyer</span><b>{viewDetails.buyer}</b></div>
-              <div><span>Total Lines</span><b>{viewDetails.items}</b></div>
-              <div><span>Total Amount</span><b>Rs. {viewDetails.total.toLocaleString()}</b></div>
+              <div><span>Order Number</span><b>{viewDetails.displayId || viewDetails.id}</b></div>
+              <div><span>Shipping Address</span><b>{viewDetails.shippingAddress || viewDetails.buyer}</b></div>
+              <div><span>Total Lines</span><b>{viewDetails.itemsList?.length ?? viewDetails.itemsCount ?? 0}</b></div>
+              <div><span>Total Amount</span><b>Rs. {Number(viewDetails.total || 0).toLocaleString()}</b></div>
               <div><span>Status</span><b>{viewDetails.status}</b></div>
+              {viewDetails.notes && <div><span>Notes</span><b>{viewDetails.notes}</b></div>}
             </div>
+            {Array.isArray(viewDetails.itemsList) && viewDetails.itemsList.length > 0 && (
+              <div className="panel" style={{ marginTop: '14px', padding: '12px' }}>
+                <b style={{ display: 'block', marginBottom: '8px' }}>Order Items</b>
+                {viewDetails.itemsList.map((it, idx) => (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.9rem', padding: '4px 0' }}>
+                    <span>{it.productName || `Product #${it.productId}`} × {it.quantity}</span>
+                    <b>Rs. {Number(it.subtotal ?? (it.unitPrice * it.quantity)).toLocaleString()}</b>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="modal-foot">
               <button className="btn ghost" onClick={() => setViewDetails(null)}>
                 Close

@@ -16,6 +16,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showRegPassword, setShowRegPassword] = useState(false);
 
+  const [submitting, setSubmitting] = useState(false);
+
   // Form states
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -36,32 +38,49 @@ export default function LoginPage() {
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    const res = await login({ email: loginEmail, password: loginPassword }, activeRole);
-    if (res.success) {
-      showToast(`Welcome back, ${res.user.name}!`);
-      if (activeRole === 'admin') navigate('/admin');
-      else if (activeRole === 'manager') navigate('/manager');
-      else navigate('/buyer');
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await login({ email: loginEmail.trim(), password: loginPassword }, activeRole);
+      if (res.success) {
+        showToast(`Welcome back, ${res.user.fullName || res.user.name}!`);
+        const resolvedRole = (res.user.role || activeRole).toLowerCase();
+        if (resolvedRole === 'admin') navigate('/admin');
+        else if (resolvedRole === 'manager') navigate('/manager');
+        else navigate('/buyer');
+      } else {
+        showToast(res.message || 'Sign in failed', 'error');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
-    if (regPassword.length < 8) {
-      showToast('Password must be at least 8 characters', 'error');
+    if (submitting) return;
+    if (regPassword.length < 6) {
+      showToast('Password must be at least 6 characters', 'error');
       return;
     }
-    const res = await register({
-      name: regName,
-      email: regEmail,
-      phoneNumber: regPhone,
-      password: regPassword,
-      role: 'BUYER',
-    });
-    if (res.success) {
-      showToast('Account created successfully! Please sign in.');
-      setIsRegister(false);
-      setLoginEmail(regEmail);
+    setSubmitting(true);
+    try {
+      const res = await register({
+        fullName: regName.trim(),
+        email: regEmail.trim(),
+        phone: regPhone.trim(),
+        password: regPassword,
+      });
+      if (res.success) {
+        showToast(res.message || 'Account created! Awaiting admin approval.');
+        setIsRegister(false);
+        setLoginEmail(regEmail.trim());
+        setRegPassword('');
+      } else {
+        showToast(res.message || 'Registration failed', 'error');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -165,8 +184,8 @@ export default function LoginPage() {
                   <Link to="/forgot">Forgot password?</Link>
                 </div>
 
-                <button className="ax-btn solid" type="submit">
-                  Sign in
+                <button className="ax-btn solid" type="submit" disabled={submitting}>
+                  {submitting ? 'Signing in...' : 'Sign in'}
                 </button>
                 <div className="ax-or">or</div>
                 <button
@@ -234,14 +253,14 @@ export default function LoginPage() {
                 </div>
 
                 <div className="ax-field">
-                  <label className="hide" htmlFor="rp">Password (min 8 characters)</label>
+                  <label className="hide" htmlFor="rp">Password (min 6 characters)</label>
                   <Icon name="lock" />
                   <input
                     id="rp"
                     type={showRegPassword ? 'text' : 'password'}
-                    placeholder="Password (min 8 characters)"
+                    placeholder="Password (min 6 characters)"
                     required
-                    minLength={8}
+                    minLength={6}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                   />
@@ -254,8 +273,8 @@ export default function LoginPage() {
                   </button>
                 </div>
 
-                <button className="ax-btn solid" type="submit" style={{ marginTop: '6px' }}>
-                  Create account
+                <button className="ax-btn solid" type="submit" disabled={submitting} style={{ marginTop: '6px' }}>
+                  {submitting ? 'Creating account...' : 'Create account'}
                 </button>
               </form>
 
