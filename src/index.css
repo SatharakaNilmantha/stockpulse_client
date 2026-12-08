@@ -687,3 +687,65 @@ footer .brand-logo:hover {
     height: 40px;
   }
 }
+
+/* ==========================================================
+   Buyer Portal · My Orders Timeline & Mobile Tab Bar
+   ========================================================== */
+.tl .st i {
+  z-index: 2 !important;
+}
+
+.tl .st.done i {
+  box-shadow: 0 4px 12px -2px rgba(32, 40, 64, 0.28);
+}
+
+.tl .st.cancelled {
+  color: var(--bad);
+}
+
+.tl .st.cancelled i {
+  background: color-mix(in srgb, var(--bad) 14%, var(--surface));
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.order-foot .price {
+  font-family: var(--display);
+  font-size: 1.08rem;
+  color: var(--text);
+}
+
+.mobile-shop-tabs {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .mobile-shop-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 8px 14px 10px;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .mobile-shop-tabs button {
+    padding: 7px 14px;
+    border-radius: var(--r-pill);
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-2);
+    white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .mobile-shop-tabs button.active {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  .head-row .tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+}

@@ -6,7 +6,86 @@ import ThemeToggle from '../../Components/ThemeToggleComponent/ThemeToggle';
 import Modal from '../../Components/ModalComponent/Modal';
 import { useAuth } from '../../Context/AuthContext';
 import { userService } from '../../Services/userService';
+import { authService } from '../../Services/authService';
+import { orderService } from '../../Services/orderService';
+import { notificationService } from '../../Services/notificationService';
+import { extractApiError } from '../../Services/api';
 import { showToast } from '../../Components/PopupMessageComponent/PopupMessage';
+
+function mapUserDtoToUi(u) {
+  const fullName = u.fullName || u.name || u.email?.split('@')[0] || 'User';
+  const rawRoles = Array.isArray(u.roles) ? u.roles : u.role ? [u.role] : ['BUYER'];
+  const cleanedRoles = rawRoles
+    .map((r) => String(typeof r === 'string' ? r : r?.name || '').toUpperCase().replace(/^ROLE_/, ''))
+    .filter(Boolean);
+  const primaryRole = cleanedRoles.includes('ADMIN')
+    ? 'ADMIN'
+    : cleanedRoles.includes('MANAGER')
+    ? 'MANAGER'
+    : cleanedRoles[0] || 'BUYER';
+  const initials =
+    fullName
+      .split(' ')
+      .filter(Boolean)
+      .map((x) => x[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'US';
+
+  let joined = 'Recently';
+  if (u.createdAt) {
+    try {
+      const d = new Date(u.createdAt);
+      if (!Number.isNaN(d.getTime())) {
+        joined = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+    } catch {
+      joined = String(u.createdAt);
+    }
+  }
+
+  return {
+    id: u.id,
+    name: fullName,
+    fullName,
+    email: u.email || '',
+    initials,
+    role: primaryRole,
+    roles: cleanedRoles,
+    phone: u.phone || '—',
+    joined,
+    isActive: u.isActive !== false,
+    status: u.isActive !== false ? 'active' : 'inactive',
+  };
+}
+
+function mapNotifDtoToUi(n) {
+  const rawStatus = String(n.status || 'PENDING').toUpperCase();
+  const status = rawStatus === 'FAILED' ? 'failed' : 'sent';
+  let time = 'Recently';
+  const ts = n.sentAt || n.createdAt;
+  if (ts) {
+    try {
+      const d = new Date(ts);
+      if (!Number.isNaN(d.getTime())) {
+        time = d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      }
+    } catch {
+      time = String(ts);
+    }
+  }
+  return {
+    id: n.id,
+    recipient: n.recipientEmail || `User #${n.recipientId || '—'}`,
+    event: [n.title, n.message].filter(Boolean).join(' · ') || n.type || 'Notification',
+    time,
+    rawStatus,
+    status,
+    type: n.type,
+    channel: n.channel,
+    referenceId: n.referenceId,
+  };
+}
 
 const INITIAL_USERS = [
   { id: 1, name: 'Admin User', email: 'admin@stockpulse.lk', initials: 'AD', role: 'ADMIN', phone: '077 000 1111', joined: 'Jan 12, 2026', status: 'active' },
@@ -38,13 +117,20 @@ export default function AdminPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Users state
-  const [users, setUsers] = useState(INITIAL_USERS);
+  const [users, setUsers] = useState([]);
   const [userFilter, setUserFilter] = useState('');
   const [userTab, setUserTab] = useState('all'); // 'all' | 'active' | 'inactive'
 
   // Notifs state
-  const [notifs, setNotifs] = useState(INITIAL_NOTIFS);
+  const [notifs, setNotifs] = useState([]);
   const [notifTab, setNotifTab] = useState('all'); // 'all' | 'sent' | 'failed'
+  const [notifLogsModal, setNotifLogsModal] = useState({ open: false, notif: null, logs: [], loading: false });
+
+  // Orders KPI & Health state
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
+  const [gatewayHealth, setGatewayHealth] = useState('UP');
+  const [profileData, setProfileData] = useState(null);
+  const [savingUser, setSavingUser] = useState(false);
 
   // Settings switches
   const [settings, setSettings] = useState({
@@ -92,6 +178,32 @@ export default function AdminPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const loadAdminData = async () => {
+    const [usersRes, notifsRes, ordersRes] = await Promise.allSettled([
+      userService.getAll(),
+      notificationService.getAll(0, 50),
+      orderService.getAllOrders(),
+    ]);
+
+    if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value)) {
+      setUsers(usersRes.value.map(mapUserDtoToUi));
+    }
+    if (notifsRes.status === 'fulfilled') {
+      const list = Array.isArray(notifsRes.value?.content) ? notifsRes.value.content : [];
+      setNotifs(list.map(mapNotifDtoToUi));
+    }
+    if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value)) {
+      setTotalOrdersCount(ordersRes.value.length);
+    }
+  };
+
+  useEffect(() => {
+    loadAdminData();
+    if (user?.email) {
+      userService.getMe(user.email).then(setProfileData).catch(() => {});
+    }
+  }, [user?.email]);
+
   const handleOpenAddUser = () => {
     setEditingUser(null);
     setUserForm({ name: '', email: '', phone: '', role: 'BUYER', password: '' });
@@ -100,37 +212,146 @@ export default function AdminPage() {
 
   const handleOpenEditUser = (u) => {
     setEditingUser(u);
-    setUserForm({ name: u.name, email: u.email, phone: u.phone, role: u.role, password: '' });
+    setUserForm({ name: u.name, email: u.email, phone: u.phone === '—' ? '' : u.phone, role: u.role, password: '' });
     setUserModalOpen(true);
   };
 
-  const handleSaveUser = (e) => {
-    e.preventDefault();
-    if (editingUser) {
-      setUsers(users.map(u => (u.id === editingUser.id ? { ...u, ...userForm } : u)));
-      showToast('User updated successfully');
-    } else {
-      const newUser = {
-        id: Date.now(),
-        name: userForm.name,
-        email: userForm.email,
-        phone: userForm.phone || '—',
-        role: userForm.role,
-        initials: userForm.name.split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase() || 'US',
-        joined: 'Today',
-        status: 'active',
-      };
-      setUsers([newUser, ...users]);
-      showToast('User created successfully');
+  const handleViewUser = async (u) => {
+    setViewItem({ type: 'User', data: u });
+    try {
+      const fresh = await userService.getById(u.id);
+      setViewItem({ type: 'User', data: mapUserDtoToUi(fresh) });
+    } catch {
+      // Keep row snapshot if lookup fails
     }
-    setUserModalOpen(false);
   };
 
-  const handleDeleteUser = () => {
+  const handleSaveUser = async (e) => {
+    e.preventDefault();
+    if (savingUser) return;
+    setSavingUser(true);
+    try {
+      if (editingUser) {
+        await userService.update(editingUser.id, {
+          fullName: userForm.name.trim(),
+          phone: userForm.phone.trim(),
+          isActive: editingUser.isActive,
+          roles: [userForm.role],
+        });
+        await userService.updateRoles(editingUser.id, [userForm.role]);
+        showToast('User updated successfully');
+      } else {
+        if ((userForm.password || '').length < 6) {
+          showToast('Password must be at least 6 characters', 'error');
+          setSavingUser(false);
+          return;
+        }
+        await authService.register({
+          fullName: userForm.name.trim(),
+          email: userForm.email.trim(),
+          phone: userForm.phone.trim(),
+          password: userForm.password,
+        });
+        // Activate and assign requested role on the newly registered user
+        const latestUsers = await userService.getAll();
+        const created = Array.isArray(latestUsers)
+          ? latestUsers.find((x) => x.email?.toLowerCase() === userForm.email.trim().toLowerCase())
+          : null;
+        if (created) {
+          await userService.updateStatus(created.id, true);
+          if (userForm.role && userForm.role !== 'BUYER') {
+            await userService.updateRoles(created.id, [userForm.role]);
+          }
+        }
+        showToast('User created successfully');
+      }
+      setUserModalOpen(false);
+      await loadAdminData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to save user'), 'error');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const handleChangeUserRole = async (u, nextRole) => {
+    try {
+      await userService.updateRoles(u.id, [nextRole]);
+      setUsers((prev) => prev.map((item) => (item.id === u.id ? { ...item, role: nextRole, roles: [nextRole] } : item)));
+      showToast(`Role updated to ${nextRole}`);
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to update role'), 'error');
+    }
+  };
+
+  const handleToggleUserStatus = async (u) => {
+    const nextActive = u.status !== 'active';
+    try {
+      await userService.updateStatus(u.id, nextActive);
+      const nextStatus = nextActive ? 'active' : 'inactive';
+      setUsers((prev) =>
+        prev.map((item) => (item.id === u.id ? { ...item, isActive: nextActive, status: nextStatus } : item))
+      );
+      showToast(`Account status set to ${nextStatus}`);
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to update user status'), 'error');
+    }
+  };
+
+  const handleDeleteUser = async () => {
     if (!deleteConfirm) return;
-    setUsers(users.filter(u => u.id !== deleteConfirm.id));
-    showToast(`${deleteConfirm.name} deleted`);
-    setDeleteConfirm(null);
+    try {
+      await userService.delete(deleteConfirm.id);
+      showToast(`${deleteConfirm.name} deactivated / deleted`);
+      setDeleteConfirm(null);
+      await loadAdminData();
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to delete user'), 'error');
+    }
+  };
+
+  const handleRetryNotification = async (n) => {
+    try {
+      const updated = await notificationService.retry(n.id);
+      const mapped = mapNotifDtoToUi(updated);
+      setNotifs((prev) => prev.map((x) => (x.id === n.id ? mapped : x)));
+      showToast('Notification retry sent for ' + n.recipient);
+    } catch (err) {
+      showToast(extractApiError(err, 'Retry failed'), 'error');
+    }
+  };
+
+  const handleOpenNotifLogs = async (n) => {
+    setNotifLogsModal({ open: true, notif: n, logs: [], loading: true });
+    try {
+      const logs = await notificationService.getLogs(n.id);
+      setNotifLogsModal({ open: true, notif: n, logs: Array.isArray(logs) ? logs : [], loading: false });
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to load logs'), 'error');
+      setNotifLogsModal({ open: true, notif: n, logs: [], loading: false });
+    }
+  };
+
+  const handleDeleteNotification = async (n) => {
+    try {
+      await notificationService.delete(n.id);
+      setNotifs((prev) => prev.filter((x) => x.id !== n.id));
+      showToast('Notification deleted');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to delete notification'), 'error');
+    }
+  };
+
+  const handleRefreshSystemHealth = async () => {
+    try {
+      await authService.test();
+      setGatewayHealth('UP');
+      await loadAdminData();
+      showToast('System status refreshed');
+    } catch {
+      setGatewayHealth('DEGRADED');
+      showToast('Gateway unreachable', 'error');
+    }
   };
 
   const filteredUsers = users.filter((u) => {
@@ -308,22 +529,22 @@ export default function AdminPage() {
               <div className="kpi-grid">
                 <div className="kpi">
                   <small><Icon name="users" />Total users</small>
-                  <b>1,248</b>
-                  <span className="delta up">▲ 6.4% this month</span>
+                  <b>{users.length}</b>
+                  <span className="delta up">{users.filter((u) => u.status === 'active').length} active</span>
                 </div>
                 <div className="kpi">
                   <small><Icon name="check" />Active accounts</small>
-                  <b>1,182</b>
-                  <span className="delta up">▲ 2.1%</span>
+                  <b>{users.filter((u) => u.status === 'active').length}</b>
+                  <span className="delta up">{users.filter((u) => u.status === 'inactive').length} pending/inactive</span>
                 </div>
                 <div className="kpi">
-                  <small><Icon name="cart" />Orders (30d)</small>
-                  <b>3,904</b>
-                  <span className="delta up">▲ 12.8%</span>
+                  <small><Icon name="cart" />Total orders</small>
+                  <b>{totalOrdersCount}</b>
+                  <span className="delta up">Across platform</span>
                 </div>
                 <div className="kpi">
                   <small><Icon name="mail" />Failed emails</small>
-                  <b style={{ color: 'var(--warn)' }}>7</b>
+                  <b style={{ color: 'var(--warn)' }}>{notifs.filter((n) => n.status === 'failed').length}</b>
                   <span className="delta down">Needs retry</span>
                 </div>
               </div>
@@ -343,23 +564,33 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div className="panel">
-                  <h3>Users by role</h3>
-                  <p className="sub">All accounts</p>
-                  <div
-                    className="donut"
-                    style={{
-                      background: 'conic-gradient(var(--c4) 0 82%, var(--c5) 82% 94%, var(--c6) 94% 100%)',
-                    }}
-                  >
-                    <b>1,248</b>
-                  </div>
-                  <div className="legend">
-                    <div><i style={{ background: 'var(--c4)' }}></i>Buyers<b>1,023</b></div>
-                    <div><i style={{ background: 'var(--c5)' }}></i>Managers<b>150</b></div>
-                    <div><i style={{ background: 'var(--c6)' }}></i>Admins<b>75</b></div>
-                  </div>
-                </div>
+                {(() => {
+                  const totalU = users.length || 1;
+                  const buyerCount = users.filter((u) => u.role === 'BUYER').length;
+                  const managerCount = users.filter((u) => u.role === 'MANAGER').length;
+                  const adminCount = users.filter((u) => u.role === 'ADMIN').length;
+                  const buyerPct = Math.round((buyerCount / totalU) * 100);
+                  const managerEnd = buyerPct + Math.round((managerCount / totalU) * 100);
+                  return (
+                    <div className="panel">
+                      <h3>Users by role</h3>
+                      <p className="sub">All accounts</p>
+                      <div
+                        className="donut"
+                        style={{
+                          background: `conic-gradient(var(--c4) 0 ${buyerPct}%, var(--c5) ${buyerPct}% ${managerEnd}%, var(--c6) ${managerEnd}% 100%)`,
+                        }}
+                      >
+                        <b>{users.length}</b>
+                      </div>
+                      <div className="legend">
+                        <div><i style={{ background: 'var(--c4)' }}></i>Buyers<b>{buyerCount}</b></div>
+                        <div><i style={{ background: 'var(--c5)' }}></i>Managers<b>{managerCount}</b></div>
+                        <div><i style={{ background: 'var(--c6)' }}></i>Admins<b>{adminCount}</b></div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="cols even">
@@ -367,30 +598,18 @@ export default function AdminPage() {
                   <h3>Recent users</h3>
                   <p className="sub">Newest sign-ups</p>
                   <div className="list">
-                    <div className="li">
-                      <div className="avatar">NP</div>
-                      <div className="grow">
-                        <b>Nimal Perera</b>
-                        <small>Registered 2h ago</small>
+                    {users.slice(0, 4).map((u) => (
+                      <div className="li" key={u.id}>
+                        <div className="avatar">{u.initials}</div>
+                        <div className="grow">
+                          <b>{u.name}</b>
+                          <small>{u.joined} · {u.email}</small>
+                        </div>
+                        <span className={`badge ${u.role === 'ADMIN' ? 'warn' : u.role === 'MANAGER' ? 'ok' : 'info'}`}>
+                          {u.role}
+                        </span>
                       </div>
-                      <span className="badge info">Buyer</span>
-                    </div>
-                    <div className="li">
-                      <div className="avatar">KS</div>
-                      <div className="grow">
-                        <b>Kasun Silva</b>
-                        <small>Registered 5h ago</small>
-                      </div>
-                      <span className="badge info">Buyer</span>
-                    </div>
-                    <div className="li">
-                      <div className="avatar">TM</div>
-                      <div className="grow">
-                        <b>Tharushi Madushani</b>
-                        <small>Promoted yesterday</small>
-                      </div>
-                      <span className="badge ok">Manager</span>
-                    </div>
+                    ))}
                   </div>
                 </div>
 
@@ -401,8 +620,8 @@ export default function AdminPage() {
                     <div className="li">
                       <div className="thumb"><Icon name="mail" /></div>
                       <div className="grow">
-                        <b>7 emails failed</b>
-                        <small>SMTP timeout</small>
+                        <b>{notifs.filter((n) => n.status === 'failed').length} emails failed</b>
+                        <small>Notification delivery retries</small>
                       </div>
                       <button className="btn sm dark" onClick={() => switchView('notifs')}>
                         Review
@@ -411,8 +630,8 @@ export default function AdminPage() {
                     <div className="li">
                       <div className="thumb"><Icon name="users" /></div>
                       <div className="grow">
-                        <b>3 inactive accounts</b>
-                        <small>No login in 90 days</small>
+                        <b>{users.filter((u) => u.status === 'inactive').length} inactive accounts</b>
+                        <small>Pending approval or deactivated</small>
                       </div>
                       <button className="btn sm dark" onClick={() => switchView('users')}>
                         View
@@ -497,11 +716,7 @@ export default function AdminPage() {
                             className="select"
                             style={{ width: '130px', padding: '7px 34px 7px 12px' }}
                             value={u.role}
-                            onChange={(e) => {
-                              const nextRole = e.target.value;
-                              setUsers(users.map(item => item.id === u.id ? { ...item, role: nextRole } : item));
-                              showToast(`Role updated to ${nextRole}`);
-                            }}
+                            onChange={(e) => handleChangeUserRole(u, e.target.value)}
                           >
                             <option value="ADMIN">ADMIN</option>
                             <option value="MANAGER">MANAGER</option>
@@ -513,11 +728,7 @@ export default function AdminPage() {
                         <td>
                           <span
                             className={`badge cursor-pointer ${u.status === 'active' ? 'ok' : 'mute'}`}
-                            onClick={() => {
-                              const nextStatus = u.status === 'active' ? 'inactive' : 'active';
-                              setUsers(users.map(item => item.id === u.id ? { ...item, status: nextStatus } : item));
-                              showToast(`Account status set to ${nextStatus}`);
-                            }}
+                            onClick={() => handleToggleUserStatus(u)}
                           >
                             {u.status === 'active' ? 'Active' : 'Inactive'}
                           </span>
@@ -528,7 +739,7 @@ export default function AdminPage() {
                               type="button"
                               className="ia view"
                               title="View details"
-                              onClick={() => setViewItem({ type: 'User', data: u })}
+                              onClick={() => handleViewUser(u)}
                             >
                               <Icon name="eye" />
                             </button>
@@ -612,7 +823,7 @@ export default function AdminPage() {
                 </div>
                 <button
                   className="btn ghost sm"
-                  onClick={() => showToast('Status refreshed')}
+                  onClick={handleRefreshSystemHealth}
                 >
                   <Icon name="zap" />
                   Refresh
@@ -620,12 +831,12 @@ export default function AdminPage() {
               </div>
               <div className="grid g2">
                 <div className="svc">
-                  <span className="pulse"></span>
+                  <span className={`pulse ${gatewayHealth === 'UP' ? '' : 'warn'}`}></span>
                   <div style={{ flex: 1 }}>
                     <b>API Gateway</b><br />
                     <small className="faint">Routing · JWT header filter</small>
                   </div>
-                  <span className="badge ok">UP · 38ms</span>
+                  <span className={`badge ${gatewayHealth === 'UP' ? 'ok' : 'bad'}`}>{gatewayHealth}</span>
                 </div>
                 <div className="svc">
                   <span className="pulse"></span>
@@ -724,19 +935,32 @@ export default function AdminPage() {
                           </span>
                         </td>
                         <td>
-                          {n.status === 'failed' ? (
-                            <div className="actions">
+                          <div className="actions">
+                            {n.status === 'failed' && (
                               <button
                                 className="btn sm dark"
-                                onClick={() => {
-                                  showToast('Retry queued for ' + n.recipient);
-                                  setNotifs(notifs.map(x => x.id === n.id ? { ...x, status: 'sent' } : x));
-                                }}
+                                onClick={() => handleRetryNotification(n)}
                               >
                                 Retry
                               </button>
-                            </div>
-                          ) : null}
+                            )}
+                            <button
+                              type="button"
+                              className="ia view"
+                              title="Delivery logs"
+                              onClick={() => handleOpenNotifLogs(n)}
+                            >
+                              <Icon name="eye" />
+                            </button>
+                            <button
+                              type="button"
+                              className="ia del"
+                              title="Delete notification"
+                              onClick={() => handleDeleteNotification(n)}
+                            >
+                              <Icon name="trash" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -818,17 +1042,26 @@ export default function AdminPage() {
               </div>
 
               <div className="pf-head">
-                <div className="avatar">AD</div>
+                <div className="avatar">
+                  {(profileData?.fullName || user?.fullName || user?.name || 'AD')
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </div>
                 <div style={{ flex: 1, minWidth: '220px' }}>
-                  <h2>Admin User</h2>
+                  <h2>{profileData?.fullName || user?.fullName || user?.name || 'Admin User'}</h2>
                   <div style={{ color: 'var(--muted)' }}>System Administrator · Platform &amp; Security</div>
                   <div className="pf-meta">
-                    <span>ID EMP-0001</span>
-                    <span>admin@stockpulse.lk</span>
-                    <span>Last sign-in: Today, 08:12 · Colombo (Chrome, Windows)</span>
+                    <span>ID USR-{profileData?.id || user?.id || '—'}</span>
+                    <span>{profileData?.email || user?.email || 'admin@stockpulse.lk'}</span>
+                    <span>{profileData?.phone || 'Phone not set'}</span>
                   </div>
                 </div>
-                <span className="badge ok">Account active</span>
+                <span className={`badge ${profileData?.isActive === false ? 'mute' : 'ok'}`}>
+                  {profileData?.isActive === false ? 'Inactive' : 'Account active'}
+                </span>
               </div>
 
               <div className="pf-tabs">
@@ -1154,11 +1387,47 @@ export default function AdminPage() {
             <button type="button" className="btn ghost" onClick={() => setUserModalOpen(false)}>
               Cancel
             </button>
-            <button className="btn primary" type="submit">
-              {editingUser ? 'Save changes' : 'Create user'}
+            <button className="btn primary" type="submit" disabled={savingUser}>
+              {savingUser ? 'Saving...' : editingUser ? 'Save changes' : 'Create user'}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* NOTIFICATION LOGS MODAL */}
+      <Modal
+        isOpen={notifLogsModal.open}
+        onClose={() => setNotifLogsModal({ open: false, notif: null, logs: [], loading: false })}
+        title={notifLogsModal.notif ? `Delivery logs · #${notifLogsModal.notif.id}` : 'Delivery logs'}
+        subtitle={notifLogsModal.notif?.recipient || 'Kafka & SMTP delivery attempts'}
+      >
+        {notifLogsModal.loading ? (
+          <p className="muted">Loading logs...</p>
+        ) : notifLogsModal.logs.length === 0 ? (
+          <p className="muted">No delivery attempt logs recorded for this notification.</p>
+        ) : (
+          <div className="list">
+            {notifLogsModal.logs.map((log) => (
+              <div className="li" key={log.id}>
+                <div className="grow">
+                  <b>Attempt #{log.attempt} · {log.kafkaTopic || 'email'}</b>
+                  <small>{log.response || 'Completed'}</small>
+                </div>
+                <span className={`badge ${log.success ? 'ok' : 'bad'}`}>
+                  {log.success ? 'Success' : 'Failed'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="modal-foot">
+          <button
+            className="btn ghost"
+            onClick={() => setNotifLogsModal({ open: false, notif: null, logs: [], loading: false })}
+          >
+            Close
+          </button>
+        </div>
       </Modal>
 
       {/* VIEW DETAILS MODAL */}
